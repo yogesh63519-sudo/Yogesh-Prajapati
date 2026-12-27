@@ -1,0 +1,93 @@
+name: Build Income Management APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set App Name to Income Management
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          app_name = "Income Management"
+          strings_path = "app/src/main/res/values/strings.xml"
+
+          if not os.path.isdir("app/src/main"):
+              print("Warning: app/src/main folder nahi mila.")
+          else:
+              os.makedirs(os.path.dirname(strings_path), exist_ok=True)
+              if os.path.exists(strings_path):
+                  with open(strings_path, "r", encoding="utf-8") as f:
+                      content = f.read()
+                  pattern = r'<string\s+name=["\']app_name["\'][^>]*>.*?</string>'
+                  if re.search(pattern, content, re.DOTALL):
+                      content = re.sub(
+                          pattern,
+                          f'<string name="app_name">{app_name}</string>',
+                          content,
+                          flags=re.DOTALL,
+                      )
+                  elif "</resources>" in content:
+                      content = content.replace(
+                          "</resources>",
+                          f'    <string name="app_name">{app_name}</string>\n</resources>',
+                          1,
+                      )
+                  else:
+                      content = f'<resources>\n    <string name="app_name">{app_name}</string>\n</resources>\n'
+              else:
+                  content = f'<resources>\n    <string name="app_name">{app_name}</string>\n</resources>\n'
+
+              with open(strings_path, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+              manifest_path = "app/src/main/AndroidManifest.xml"
+              if os.path.exists(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8") as f:
+                      m_content = f.read()
+                  def fix_label(match):
+                      tag = match.group(0)
+                      if "android:label=" in tag:
+                          return re.sub(
+                              r'android:label=["\'][^"\']*["\']',
+                              'android:label="@string/app_name"',
+                              tag,
+                              count=1,
+                          )
+                      return tag.replace(
+                          "<application",
+                          '<application\n        android:label="@string/app_name"',
+                          1,
+                      )
+                  m_content = re.sub(r'<application\b[^>]*>', fix_label, m_content, count=1, flags=re.DOTALL)
+                  with open(manifest_path, "w", encoding="utf-8") as f:
+                      f.write(m_content)
+              print("App name set to:", app_name)
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          keytool -genkeypair -noprompt -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          ls -la "$GITHUB_WORKSPACE/debug.keystore"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Income-Management.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IncomeManagement-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
