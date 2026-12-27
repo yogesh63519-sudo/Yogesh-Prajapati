@@ -1,0 +1,6 @@
+{
+  "name": "Track Dash",
+  "description": "Vibrant 3D three-lane railway endless runner with power-ups, hoverboards, outfits, and procedural city tracks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
